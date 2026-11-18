@@ -1,0 +1,17 @@
+# Secrets: the stack's passwords and LiveSync passphrase, the client's token
+/.env
+/client.env
+/docker-compose.override.yml
+
+# Container state with the default DATA_DIR
+/data/
+
+# Python / tooling caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
