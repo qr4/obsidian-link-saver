@@ -119,6 +119,21 @@ def test_job_queue_and_recovery(tmp_path):
     assert db.delete_finished_jobs() == 2
 
 
+def test_cancel_a_crawl_whose_pages_are_still_saving(tmp_path):
+    """Discovery done, pages pending: the UI shows the crawl running, so
+    Cancel must stop the pages still queued (a running one finishes)."""
+    db = Database(tmp_path / "t.db")
+    crawl = db.create_job("crawl", "https://blog.example.com/wiki/")
+    assert db.claim_next_job()["id"] == crawl
+    pages = [db.create_job("save", f"https://blog.example.com/{i}", parent_id=crawl) for i in range(3)]
+    db.finish_job(crawl, "done", result="Crawl queued 3 page(s)")
+    assert db.claim_next_job()["id"] == pages[0]
+    assert db.cancel_job(crawl) is True
+    assert [db.get_job(p)["status"] for p in pages] == ["running", "cancelled", "cancelled"]
+    assert db.get_job(crawl)["status"] == "done"
+    assert db.cancel_job(crawl) is False  # nothing left to cancel
+
+
 def test_git_keys_are_canonicalized(tmp_path):
     db = Database(tmp_path / "a.db")
     registry = {

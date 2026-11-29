@@ -486,12 +486,20 @@ class Database:
 
     def cancel_job(self, job_id) -> bool:
         """Cancels a queued job (and its queued children). A running job is
-        only flagged; the worker stops it at the next checkpoint."""
+        only flagged; the worker stops it at the next checkpoint.
+
+        A crawl is done as soon as it has queued its pages, while the UI
+        still shows it running (and offers Cancel) until they are saved:
+        cancelling it then cancels the pages still queued."""
         with self.tx() as c:
             row = c.execute("SELECT status FROM jobs WHERE id = ?", (job_id,)).fetchone()
-            if not row or row["status"] not in ACTIVE_STATUSES:
+            if not row:
                 return False
             now = now_iso()
+            if row["status"] not in ACTIVE_STATUSES:
+                return c.execute(
+                    "UPDATE jobs SET status = 'cancelled', finished_at = ?, updated_at = ? "
+                    "WHERE parent_id = ? AND status = 'queued'", (now, now, job_id)).rowcount > 0
             c.execute("UPDATE jobs SET status = 'cancelled', finished_at = ?, updated_at = ? "
                       "WHERE (id = ? OR parent_id = ?) AND status = 'queued'", (now, now, job_id, job_id))
             return True
