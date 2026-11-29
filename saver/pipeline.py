@@ -410,7 +410,7 @@ class Saver:
         log(f"Downloading video + transcript into {target_dir} ...")
         video_file = None
         try:
-            video_file = media.download_youtube_video(url, target_dir)
+            video_file = media.download_youtube_video(url, target_dir, subtitle_langs=meta.get("subtitle_langs") or ())
         except JobCancelled:
             raise
         except Exception as e:  # noqa: BLE001

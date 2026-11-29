@@ -35,3 +35,23 @@ def test_remove_partial_downloads(tmp_path):
     (channel / "New [y].f1.webm.part").write_bytes(b"x")
     remove_partial_downloads(channel)
     assert [p.name for p in channel.iterdir()] == ["Done [x].mkv"]
+
+
+def test_youtube_downloads_keep_uploaded_and_original_subs(tmp_path, monkeypatch):
+    """--write-subs fetches the uploader's tracks and stops yt-dlp deleting
+    the .srt files after embedding; the uploaded tracks are named exactly
+    so the auto-caption machine translations stay out."""
+    from saver import media
+    seen = {}
+
+    def fake_run(args, cwd, **_):
+        seen["args"] = args
+        (cwd / "Talk [abc123def45].mkv").write_bytes(b"x")
+
+    monkeypatch.setattr(media, "run_ytdlp_download", fake_run)
+    monkeypatch.setattr(media, "transcribe_and_embed", lambda video, target_dir: video)
+    media.download_youtube_video("https://youtu.be/abc123def45", tmp_path, subtitle_langs=["en", "pt-BR"])
+    args = seen["args"]
+    assert "--write-subs" in args and "--write-auto-subs" in args and "--embed-subs" in args
+    assert args[args.index("--sub-langs") + 1] == r"en,pt\-BR,.*-orig"
+    assert media.youtube_sub_langs() == ".*-orig"

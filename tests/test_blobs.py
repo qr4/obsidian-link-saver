@@ -55,7 +55,7 @@ def test_youtube_save_goes_to_the_store(store, env, monkeypatch):
         "id": "abc123def45", "title": "Talk", "uploader": "Chan", "description": "about things"})
     seen = {}
 
-    def fake_download(url, target_dir):
+    def fake_download(url, target_dir, **_):
         seen["dir"] = target_dir
         return make_video_dir(target_dir)
 
@@ -493,7 +493,7 @@ def test_video_is_filed_by_its_transcript_not_just_its_description(store, env, m
         "description": "Links about microplastics in the brain"})
     analyzed = []
 
-    def fake_download(url, target_dir):
+    def fake_download(url, target_dir, **_):
         video = make_video_dir(target_dir)
         (target_dir / "out.txt").write_text("Here we are, one of the elephants.\n")
         return video
@@ -517,7 +517,7 @@ def test_video_falls_back_to_metadata_when_the_download_fails(store, env, monkey
         "id": "abc123def45", "title": "Talk", "uploader": "Chan", "description": "about things"})
     analyzed = []
 
-    def failing_download(url, target_dir):
+    def failing_download(url, target_dir, **_):
         raise RuntimeError("rate limited")
 
     monkeypatch.setattr(media, "download_youtube_video", failing_download)
@@ -533,7 +533,7 @@ def test_rejected_video_download_is_removed(store, env, monkeypatch):
     from saver.errors import ContentFreeError
     monkeypatch.setattr(media, "fetch_youtube_metadata", lambda url: {
         "id": "abc123def45", "title": "Talk", "uploader": "Chan", "description": ""})
-    monkeypatch.setattr(media, "download_youtube_video", lambda url, target_dir: make_video_dir(target_dir))
+    monkeypatch.setattr(media, "download_youtube_video", lambda url, target_dir, **_: make_video_dir(target_dir))
 
     def reject(self, text, allow_thin=False, require_content=True):
         raise ContentFreeError("no real content")
@@ -550,7 +550,7 @@ def test_rejected_resave_keeps_an_existing_download(store, env, monkeypatch):
         "id": "abc123def45", "title": "Talk", "uploader": "Chan", "description": ""})
     folder = store / "youtube" / "Chan" / "Talk [abc123def45]"
     make_video_dir(folder)  # saved before; a re-save is now rejected
-    monkeypatch.setattr(media, "download_youtube_video", lambda url, target_dir: target_dir / "Talk [abc123def45].mkv")
+    monkeypatch.setattr(media, "download_youtube_video", lambda url, target_dir, **_: target_dir / "Talk [abc123def45].mkv")
     monkeypatch.setattr(Saver, "analyze", lambda self, text, **kw: (_ for _ in ()).throw(ContentFreeError("thin")))
     with pytest.raises(ContentFreeError):
         Saver().save("https://www.youtube.com/watch?v=abc123def45")

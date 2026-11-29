@@ -25,6 +25,10 @@ the [README](../README.md#bootstrap).
 - **Whisper**: faster-whisper runs in-process on the GPU, one transcription
   at a time. The model is unloaded after 5 idle minutes so Ollama gets the
   VRAM back. Transcripts are written as `out.srt/.vtt/.txt/.json`.
+- **YouTube's own subtitles** are kept too, embedded in the video and as
+  `<video>.<lang>.srt` beside it: every track the uploader provided, plus
+  the auto-caption track in the spoken language (`<lang>-orig`). Channel
+  saves skip subtitles.
 
 ## Offsite storage for videos and git clones
 

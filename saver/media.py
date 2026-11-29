@@ -50,6 +50,10 @@ def fetch_youtube_metadata(url: str):
         "title": data.get("title") or "Untitled",
         "uploader": data.get("uploader") or "",
         "description": data.get("description") or "",
+        # The tracks the uploader provided (not YouTube's auto-captions),
+        # which download_youtube_video fetches by name. live_chat is a
+        # replay of a stream's chat, not subtitles.
+        "subtitle_langs": sorted(lang for lang in (data.get("subtitles") or {}) if lang != "live_chat"),
     }
 
 
@@ -176,8 +180,20 @@ def _new_media_file(target_dir: Path, before: set, media_id: str = None) -> Path
     return max(media, key=lambda p: p.stat().st_mtime)
 
 
-def download_youtube_video(url: str, target_dir: Path) -> Path:
-    """Download the video and transcribe it, both landing in target_dir."""
+def youtube_sub_langs(subtitle_langs=()) -> str:
+    """--sub-langs for a YouTube save: every track the uploader provided,
+    by exact name, plus ".*-orig", yt-dlp's tag for the one auto-caption
+    track in the video's actual spoken language. Not "all": with
+    --write-auto-subs that also matches YouTube's ~150 machine
+    translations, whose codes ("de") look just like an uploaded track's.
+    yt-dlp prefers the uploaded track when both share a code."""
+    return ",".join([re.escape(lang) for lang in subtitle_langs] + [".*-orig"])
+
+
+def download_youtube_video(url: str, target_dir: Path, subtitle_langs=()) -> Path:
+    """Download the video and transcribe it, both landing in target_dir.
+    subtitle_langs: the uploader's own subtitle tracks, from
+    fetch_youtube_metadata."""
     target_dir.mkdir(parents=True, exist_ok=True)
     before = {p.name for p in target_dir.iterdir()}
     stage("Downloading video")
@@ -188,10 +204,11 @@ def download_youtube_video(url: str, target_dir: Path) -> Path:
         "--no-playlist",
         "-f", "bestvideo+bestaudio/best",
         "--merge-output-format", "mkv",
-        # ".*-orig" is yt-dlp's tag for the one auto-caption track in the
-        # video's actual spoken language (every other code is a machine
-        # translation of it).
-        "--write-auto-subs", "--sub-langs", ".*-orig", "--sub-format", "srt", "--embed-subs",
+        # YouTube's own subtitles are kept as .srt files beside the video as
+        # well as embedded: --write-subs is what tells yt-dlp not to delete
+        # them after --embed-subs (with --write-auto-subs alone it does).
+        "--write-subs", "--write-auto-subs", "--sub-langs", youtube_sub_langs(subtitle_langs),
+        "--sub-format", "srt", "--embed-subs",
         "-o", "%(title)s [%(id)s].%(ext)s",
         url,
     ], target_dir)
