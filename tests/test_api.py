@@ -199,3 +199,24 @@ def test_ui_is_revalidated_after_updates(client):
     # an unchanged script costs only a 304 on the next load
     assert client.get("/static/app.js", headers={"If-None-Match": script.headers["etag"]}).status_code == 304
     assert "cache-control" not in client.get("/api/health").headers
+
+
+def test_workers_setting_resizes_the_queue_live(client):
+    manager = jobs_mod.manager
+
+    def alive():
+        return sorted(t.name for t in threading.enumerate() if t.name.startswith("worker-"))
+
+    assert client.put("/api/settings", json={"values": {"workers": 3}}).status_code == 200
+    assert settings.workers == 3 and alive() == ["worker-1", "worker-2", "worker-3"]
+    assert client.get("/api/state").json()["workers"] == 3
+    assert client.put("/api/settings", json={"values": {"workers": 0}}).status_code == 400
+
+    client.put("/api/settings", json={"reset": ["workers"]})
+    deadline = time.time() + 5
+    while len(alive()) > settings.workers and time.time() < deadline:
+        time.sleep(0.05)
+    assert len(alive()) == settings.workers == len(manager._threads)
+    # the surplus workers left; the remaining ones still run jobs
+    job_id = client.post("/api/links", json={"urls": ["https://example.com/after-resize"]}).json()["results"][0]["job_id"]
+    assert wait_for(client, job_id)["status"] == "done"

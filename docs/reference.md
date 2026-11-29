@@ -209,7 +209,7 @@ section describes the setup.
 
 ## Configuration (environment variables)
 
-The LLM and Whisper settings (`LLM_*`, `OLLAMA_*`, `WHISPER_*`) can also be
+The LLM and Whisper settings (`LLM_*`, `OLLAMA_*`, `WHISPER_*`) and `WORKERS` can also be
 changed in the web UI's **Settings** tab. Those changes are stored in
 `/config/settings.json` and win over the environment; *Reset to
 environment* drops them again.
@@ -230,7 +230,7 @@ environment* drops them again.
 | `OFFLOAD_MIN_AGE` | `600` | Seconds a vault file must be untouched before the offload moves it |
 | `MANAGE_WAYPOINTS` | `false` | Regenerate Waypoint folder-note indexes here, as the only writer (disable the Obsidian plugin) |
 | `WAYPOINT_POLL_SECONDS` | `5` | How often the vault structure is checked for changes |
-| `WORKERS` | `2` | Jobs in parallel (transcription is always serialized) |
+| `WORKERS` | `2` | Jobs in parallel (transcription is always serialized). Also in the Settings tab, applied without a restart |
 | `API_TOKEN` | *(empty)* | When set, the UI and API need `Authorization: Bearer <token>`. Set this if the service is reachable from outside your LAN |
 | `WHISPER_ENABLED` | `true` | |
 | `WHISPER_DEVICE` | `auto` | `cuda` or `cpu` to force one |
@@ -279,7 +279,7 @@ curl -F files=@paper.pdf -F source=https://example.org/paper.pdf $URL/api/upload
 | `DELETE` | `/api/jobs` | Clear finished jobs |
 | `POST` | `/api/pause`, `/api/resume` | Stop/start picking up new jobs (running ones finish) |
 | `GET` | `/api/entries?q=&kind=` | Search saved entries |
-| `GET` / `PUT` | `/api/settings` | LLM and Whisper settings (the API key only as set/not set) / change them: `{"values": {…}, "reset": [names]}` |
+| `GET` / `PUT` | `/api/settings` | LLM, Whisper and worker settings (the API key only as set/not set) / change them: `{"values": {…}, "reset": [names]}` |
 | `POST` | `/api/settings/llm/models`, `/api/settings/llm/test` | List the provider's models / send a test prompt, with unsaved `{"values": {…}}` |
 | `GET` / `POST` / `DELETE` | `/api/cookies` | Cookie status (no values) / upload (`file` or `text` form field, Netscape or JSON) / remove |
 | `GET` | `/api/registry` | The whole registry as one JSON object (a backup `import` reads back) |

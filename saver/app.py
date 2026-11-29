@@ -390,15 +390,17 @@ def create_app(run_lifecycle: bool = True) -> FastAPI:
 
     @app.get("/api/settings", dependencies=auth)
     def get_settings():
-        """LLM and Whisper settings - never the API key, only whether one is set."""
+        """LLM, Whisper and queue settings - never the API key, only whether one is set."""
         return usersettings.describe()
 
     @app.put("/api/settings", dependencies=auth)
     def put_settings(body: SettingsUpdate):
         try:
-            return usersettings.save(body.values, body.reset)
+            info = usersettings.save(body.values, body.reset)
         except usersettings.SettingsError as e:
             raise HTTPException(status_code=400, detail=str(e))
+        manager.resize(settings.workers)
+        return info
 
     def _llm_failure(cfg, e) -> str:
         """What went wrong talking to the LLM server, in one readable line."""

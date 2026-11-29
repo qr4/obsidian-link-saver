@@ -597,14 +597,17 @@ function setupSettings() {
       reset: $("#llm-key-clear").checked ? ["llm_api_key"] : [],
     });
   });
-  whisperForm.addEventListener("submit", (event) => {
-    event.preventDefault();
-    saveSettings(whisperForm, "#whisper-message", { values: collectSettings(whisperForm), reset: [] });
-  });
+  for (const [form, messageSel] of [[whisperForm, "#whisper-message"], [$("#queue-form"), "#queue-message"]]) {
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      saveSettings(form, messageSel, { values: collectSettings(form), reset: [] });
+    });
+  }
+  const resetLabels = { llm: "LLM", whisper: "Whisper", queue: "queue" };
   for (const button of document.querySelectorAll("#settings [data-reset]")) {
     button.addEventListener("click", () => {
       const form = button.closest("form");
-      const what = button.dataset.reset === "llm" ? "LLM" : "Whisper";
+      const what = resetLabels[button.dataset.reset];
       if (!confirm(`Drop the ${what} settings changed here and use the environment's again?`)) return;
       saveSettings(form, `#${button.dataset.reset}-message`, { reset: settingInputs(form).map((i) => i.dataset.setting) });
     });

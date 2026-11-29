@@ -69,7 +69,8 @@ class JobReporter(Reporter):
 class JobManager:
     def __init__(self):
         self._cond = threading.Condition()
-        self._threads = []
+        self._threads = {}  # worker index -> thread
+        self._target = 0
         self._stop = False
         self._paused = False
         self._cancel = set()
@@ -86,18 +87,32 @@ class JobManager:
         if self._paused:
             log("Queue is paused (resume it in the web UI)")
         self._stop = False
-        for i in range(max(1, workers)):
-            thread = threading.Thread(target=self._worker, name=f"worker-{i + 1}", daemon=True)
-            thread.start()
-            self._threads.append(thread)
+        self.resize(workers)
+
+    def resize(self, workers: int):
+        """Run `workers` worker threads from now on (the Settings tab
+        changes it live). Extra workers start at once; surplus ones leave
+        after the job they're running, never in the middle of it."""
+        with self._cond:
+            if self._stop:
+                return
+            self._target = max(1, workers)
+            for i in range(self._target):
+                if i not in self._threads:
+                    thread = threading.Thread(target=self._worker, args=(i,), name=f"worker-{i + 1}", daemon=True)
+                    self._threads[i] = thread
+                    thread.start()
+            self._cond.notify_all()
 
     def stop(self, timeout: float = 5.0):
         with self._cond:
             self._stop = True
             self._cond.notify_all()
-        for thread in self._threads:
+            threads = list(self._threads.values())
+        for thread in threads:
             thread.join(timeout=timeout)
-        self._threads = []
+        with self._cond:
+            self._threads = {}
 
     def wake(self):
         with self._cond:
@@ -176,13 +191,15 @@ class JobManager:
         return {"file": name, "status": "queued", "job_id": job_id}
 
     # ---- workers -----------------------------------------------------------
-    def _worker(self):
+    def _worker(self, index: int):
         db = get_db()
         while True:
             with self._cond:
-                while not self._stop and self._paused:
+                while not self._stop and self._paused and index < self._target:
                     self._cond.wait(timeout=2)
-                if self._stop:
+                if self._stop or index >= self._target:
+                    if self._threads.get(index) is threading.current_thread():
+                        del self._threads[index]
                     return
             job = db.claim_next_job()
             if job is None:

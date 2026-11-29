@@ -242,6 +242,23 @@
             </form>
             <p class="form-message" id="whisper-message" hidden></p>
           </section>
+
+          <section class="card settings-card" id="queue-card">
+            <div class="card-head">
+              <h2>Queue</h2>
+            </div>
+            <p class="muted small-text">Applies at once: extra workers start right away, and when there are fewer, the surplus ones stop after the job they're running.</p>
+            <form id="queue-form" class="settings-form" autocomplete="off">
+              <label>Workers
+                <input type="number" data-setting="workers" min="1" max="16" required>
+                <small>Jobs run in parallel. Transcription is always one at a time, and more workers mean more load on the LLM.</small></label>
+              <div class="actions wide">
+                <button type="submit" class="btn primary small">Save</button>
+                <button type="button" class="btn ghost small" data-reset="queue">Reset to environment</button>
+              </div>
+            </form>
+            <p class="form-message" id="queue-message" hidden></p>
+          </section>
         </div>
 
         <aside class="col-side">

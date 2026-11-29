@@ -41,6 +41,7 @@ FIELDS = {
     "whisper_compute_type": ("choice", {"choices": WHISPER_COMPUTE_TYPES}),
     "whisper_batch_size": ("int", {"min": 1, "max": 128}),
     "whisper_unload_after": ("int", {"min": 0, "max": 7 * 86400}),
+    "workers": ("int", {"min": 1, "max": 16}),
 }
 
 _lock = threading.Lock()
