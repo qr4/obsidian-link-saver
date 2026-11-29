@@ -20,6 +20,7 @@ from .db import get_db
 from .errors import ContentFreeError, SaveError
 from .fetch import (
     PDF_TEXT_MIN_CHARS,
+    detect_bot_wall,
     extract_pdf_metadata_title,
     extract_pdf_text,
     extract_singlefile_source_url,
@@ -186,13 +187,20 @@ class Saver:
         # the LLM timing out, a cancel) removes the temp capture, so a dropped
         # save leaves nothing in the vault.
         try:
+            # A challenge page is not a thin page: 'Keep anyway' would file
+            # it, and tagging plus summarizing it costs two LLM calls first.
+            dom_title = soup.title.string.strip() if soup.title and soup.title.string else ""
+            wall = detect_bot_wall(dom_title, text)
+            if wall:
+                raise SaveError(f"blocked by a bot check - the site served its \"{dom_title or wall}\" "
+                                "page instead of the content. Save it from your browser with SingleFile "
+                                "(into the inbox) instead.")
             tags, summary, area = self.analyze(text, allow_thin=allow_thin)
 
             # <title> is often useless as a distinctive filename - some sites
             # reuse one static <title> site-wide - so ask the model for the
             # real title, falling back to the DOM title plus a URL slug.
             stage("Naming the dump")
-            dom_title = soup.title.string.strip() if soup.title and soup.title.string else ""
             title = llm.extract_title(text) or dom_title or url
             if dom_title and title.strip().lower() == dom_title.strip().lower():
                 slug_title = derive_url_slug_title(url)

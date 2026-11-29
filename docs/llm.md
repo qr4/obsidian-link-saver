@@ -126,6 +126,13 @@ verdict. For a video, a rejected save also removes the download it just
 made ([`analyze_download`](../saver/pipeline.py#L128-L138)), since nothing
 would link to it.
 
+A bot wall's challenge page ("Checking your browser...", "Just a moment...",
+Anubis) never reaches the model:
+[`detect_bot_wall`](../saver/fetch.py) spots it in the capture, and the job
+**fails** with "blocked by a bot check". It does not end as skipped, because
+**Keep anyway** would only file the challenge page. Save such a page from
+your own browser with SingleFile into the inbox instead.
+
 ### 3. Area location
 
 [`extract_area`](../saver/llm.py#L285-L314) picks the note the bullet goes

@@ -24,6 +24,30 @@ def fetch_page_html(url: str) -> str:
     return response.text
 
 
+# What a bot wall's interstitial says instead of the page: Cloudflare,
+# Anubis, Vercel, Imperva, DDoS-Guard and the click-the-box checks some
+# hosts show headless Chromium.
+BOT_WALL = re.compile(
+    r"checking (?:your|the) browser|confirm (?:that )?you are (?:a )?human|"
+    r"verify(?:ing)? (?:that )?you are (?:a )?human|making sure you(?:'|’)re not a bot|"
+    r"just a moment\.\.\.|attention required! \| cloudflare|vercel security checkpoint|"
+    r"pardon our interruption|ddos-guard|are you a robot",
+    re.IGNORECASE)
+# A challenge page is a few lines; an article that happens to quote one of
+# those phrases is not.
+BOT_WALL_MAX_TEXT = 1500
+
+
+def detect_bot_wall(title: str, text: str) -> str:
+    """The challenge phrase when a capture is a bot wall's interstitial
+    rather than the page, else "". Only the title and short pages count, so
+    a post that mentions "are you a robot" is never mistaken for one."""
+    if len(text) > BOT_WALL_MAX_TEXT:
+        return ""
+    match = BOT_WALL.search(title) or BOT_WALL.search(text)
+    return match.group(0) if match else ""
+
+
 def fetch_pdf(url: str) -> bytes:
     response = requests.get(url, timeout=60, headers=_headers())
     response.raise_for_status()

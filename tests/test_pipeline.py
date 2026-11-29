@@ -6,7 +6,7 @@ import pytest
 from pypdf import PdfWriter
 
 from saver import fetch, pipeline as saver_mod
-from saver.errors import ContentFreeError
+from saver.errors import ContentFreeError, SaveError
 from saver.pipeline import Saver
 
 PAGE = """<!DOCTYPE html><html><!--
@@ -95,6 +95,44 @@ def test_content_free_page_is_rejected_cleanly(env, capture):
     assert not list((env["vault"] / "Dumps" / "single_page").glob("*.html"))
     # allow_thin keeps it
     assert Saver().save("https://blog.example.com/tag/python", allow_thin=True) == "consumed"
+
+
+# What a bot-checking host serves headless Chromium instead of a post.
+BOT_WALL_PAGE = """<!DOCTYPE html><html><head><title>Checking your browser...</title></head><body>
+<div id=main><h1>Confirm you are human</h1><div>We need to check you're not a robot before you can
+enter this site.</div>""" + "<div><input type=checkbox><label>I am human</label></div>" * 10 + "</div></body></html>"
+
+
+def test_bot_wall_capture_fails_without_the_llm(env, capture, monkeypatch):
+    """A challenge page fails the save outright: no LLM call, no 'Keep
+    anyway' (that would file the challenge page), no capture left behind."""
+    def challenge(url, dest_dir, filename):
+        capture.append(url)
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        (dest_dir / filename).write_text(BOT_WALL_PAGE, encoding="utf-8")
+        return dest_dir / filename
+
+    def no_llm(*a, **k):
+        raise AssertionError("the LLM must not see a challenge page")
+
+    monkeypatch.setattr(saver_mod, "save_single_file", challenge)
+    monkeypatch.setattr(saver_mod.llm, "extract_tags", no_llm)
+    url = "https://blog.example.com/2005/12/29/a-post/"
+    with pytest.raises(SaveError, match="bot check.*Checking your browser") as caught:
+        Saver().save(url, allow_thin=True)
+    assert not isinstance(caught.value, ContentFreeError)
+    assert env["db"].get_entry("url:blog.example.com/2005/12/29/a-post") is None
+    assert not list((env["vault"] / "Dumps" / "single_page").iterdir())
+
+
+def test_detect_bot_wall():
+    assert fetch.detect_bot_wall("Just a moment...", "Enable JavaScript and cookies to continue")
+    assert fetch.detect_bot_wall("", "Making sure you're not a bot! Protected by Anubis")
+    assert fetch.detect_bot_wall("Vercel Security Checkpoint", "We're verifying your browser")
+    assert not fetch.detect_bot_wall("Scraping", "How to scrape politely.")
+    # an article that quotes a challenge is long, and stays an article
+    article = "Captchas ask: are you a robot? " + "Bot detection is an arms race. " * 100
+    assert not fetch.detect_bot_wall("On captchas", article)
 
 
 def test_keep_anyway_reaches_a_git_repo(env, capture, monkeypatch):
