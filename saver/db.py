@@ -440,7 +440,8 @@ class Database:
             "SELECT id, ts, line FROM job_logs WHERE job_id = ? AND id > ? ORDER BY id LIMIT ?",
             (job_id, after, limit))
 
-    def list_jobs(self, status=None, parent_id=None, top_level=False, limit=50, offset=0) -> list:
+    @staticmethod
+    def _job_filter(status=None, parent_id=None, top_level=False, exclude_ids=()):
         where, params = [], []
         if status:
             statuses = [status] if isinstance(status, str) else list(status)
@@ -451,10 +452,22 @@ class Database:
             params.append(parent_id)
         elif top_level:
             where.append("parent_id IS NULL")
-        clause = f"WHERE {' AND '.join(where)}" if where else ""
+        exclude_ids = list(exclude_ids)
+        if exclude_ids:
+            where.append(f"id NOT IN ({','.join('?' * len(exclude_ids))})")
+            params += exclude_ids
+        return (f"WHERE {' AND '.join(where)}" if where else ""), params
+
+    def list_jobs(self, status=None, parent_id=None, top_level=False, limit=50, offset=0,
+                  exclude_ids=()) -> list:
+        clause, params = self._job_filter(status, parent_id, top_level, exclude_ids)
         rows = self._rows(f"SELECT * FROM jobs {clause} ORDER BY id DESC LIMIT ? OFFSET ?",
                           (*params, limit, offset))
         return [self._decode_job(r) for r in rows]
+
+    def count_jobs(self, status=None, parent_id=None, top_level=False, exclude_ids=()) -> int:
+        clause, params = self._job_filter(status, parent_id, top_level, exclude_ids)
+        return self._rows(f"SELECT COUNT(*) AS n FROM jobs {clause}", params)[0]["n"]
 
     def child_counts(self, parent_ids) -> dict:
         parent_ids = list(parent_ids)

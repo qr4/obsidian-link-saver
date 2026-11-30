@@ -160,6 +160,7 @@ textarea:focus, input:focus, select:focus { outline: 2px solid var(--accent); ou
 .btn.ghost:hover { background: var(--surface-2); }
 .btn.small { padding: 3px 10px; font-size: 12px; }
 .linkish { border: 0; background: none; color: var(--accent-strong); font: inherit; padding: 0; cursor: pointer; }
+.linkish.small { font-size: 12px; }
 .icon-btn {
   border: 0; background: none; color: var(--muted); cursor: pointer; padding: 4px 6px; border-radius: 6px;
   font: inherit; font-size: 12px; font-weight: 600;
@@ -175,13 +176,56 @@ textarea:focus, input:focus, select:focus { outline: 2px solid var(--accent); ou
 .dropzone input[type="url"] { padding: 6px 9px; font-size: 13px; }
 .dropzone.over { border-color: var(--accent); background: var(--accent-soft); }
 
-.results { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-direction: column; gap: 6px; }
-.results:empty { display: none; }
-.results li {
-  display: flex; gap: 10px; align-items: baseline; font-size: 13px;
-  padding: 7px 10px; border-radius: 8px; background: var(--surface-2); min-width: 0;
+/* what happened to the links just submitted (sits right under the form) */
+.submit-results { margin-top: 14px; }
+.submit-results .url { font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.submit-results .acts { display: flex; gap: 6px; align-items: center; justify-self: end; }
+.submit-results .detail { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.submit-results a.btn { text-decoration: none; }
+.submit-results .dismiss { font-size: 16px; line-height: 1; padding: 2px 7px; }
+.badge.s-queued { background: var(--accent-soft); color: var(--accent-strong); }
+.badge.s-dup { background: var(--surface-2); color: var(--accent-strong); box-shadow: inset 0 0 0 1px var(--accent-soft); }
+.badge.s-saved { background: var(--ok-soft); color: var(--ok); }
+.badge.s-bad { background: var(--bad-soft); color: var(--bad); }
+
+.outcome { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.outcome-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 8px 8px 12px; background: var(--surface-2); font-size: 13px; }
+.outcome-head strong { font-weight: 650; margin-right: 2px; }
+.outcome-head .dismiss { margin-left: auto; }
+.outcome-rows { list-style: none; margin: 0; padding: 0; }
+.outcome-rows li {
+  display: grid; grid-template-columns: 118px minmax(0, 1fr) auto; gap: 2px 12px; align-items: center;
+  padding: 8px 12px; border-top: 1px solid var(--border); font-size: 13px;
 }
-.results .url { font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.outcome-rows .badge { justify-self: start; }
+.outcome-rows .detail { grid-column: 2 / 4; }
+.outcome .show-all { display: block; width: 100%; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 12.5px; text-align: left; }
+
+.submit-banner { display: flex; align-items: center; gap: 10px 12px; padding: 10px 8px 10px 12px; border-radius: 10px; font-size: 13px; }
+.submit-banner .banner-text { flex: 1; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; align-items: baseline; }
+.submit-banner .detail { grid-column: 1 / 3; }
+.submit-banner.s-queued, .submit-banner.s-dup { background: var(--accent-soft); }
+.submit-banner.s-queued strong, .submit-banner.s-dup strong { color: var(--accent-strong); }
+.submit-banner.s-saved { background: var(--ok-soft); }
+.submit-banner.s-saved strong { color: var(--ok); }
+.submit-banner.s-bad { background: var(--bad-soft); }
+.submit-banner.s-bad strong { color: var(--bad); }
+.submit-banner .detail { color: var(--text); opacity: .75; white-space: normal; }
+
+@media (max-width: 560px) {
+  .outcome-rows li { grid-template-columns: minmax(0, 1fr) auto; }
+  .outcome-rows .url { grid-column: 1 / 3; grid-row: 2; }
+  .outcome-rows .detail { grid-column: 1 / 3; }
+  .submit-results .detail { white-space: normal; }
+  .submit-banner { flex-wrap: wrap; align-items: flex-start; }
+  .submit-banner .banner-text { flex: 1 1 calc(100% - 44px); }
+  .submit-banner .dismiss { order: 2; }
+  .submit-banner .acts { order: 3; }
+}
+
+.pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.pager .btn:disabled { opacity: .45; cursor: default; }
+.job.flash-row { background: var(--accent-soft); border-radius: 8px; transition: background .6s; }
 
 /* jobs */
 .jobs { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }

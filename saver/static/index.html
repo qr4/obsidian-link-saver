@@ -78,13 +78,13 @@
                 <span class="hint">Ctrl+Enter</span>
               </div>
             </form>
+            <div id="submit-results" class="submit-results" aria-live="polite" hidden></div>
             <div id="dropzone" class="dropzone" tabindex="0">
               <input type="file" id="file-input" multiple accept=".pdf,.html,.htm" hidden>
               <strong>Drop PDFs or SingleFile pages here</strong>
               <span>or <button type="button" class="linkish" id="browse-btn">browse</button></span>
               <input type="url" id="file-source" placeholder="Source URL for a single PDF (optional)">
             </div>
-            <ul id="submit-results" class="results"></ul>
           </section>
 
           <section class="card">
@@ -101,6 +101,11 @@
               <button class="btn ghost small" id="clear-btn">Clear finished</button>
             </div>
             <ul id="recent-jobs" class="jobs"><li class="empty">No finished jobs yet.</li></ul>
+            <div class="pager" id="recent-pager" hidden>
+              <button type="button" class="btn ghost small" id="recent-newer">‹ Newer</button>
+              <span class="muted" id="recent-range"></span>
+              <button type="button" class="btn ghost small" id="recent-older">Older ›</button>
+            </div>
           </section>
         </div>
 

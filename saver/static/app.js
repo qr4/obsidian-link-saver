@@ -792,19 +792,46 @@ async function jobAction(id, action) {
 }
 
 /* ------------------------------------------------------------------ poll */
+const RECENT_PAGE_SIZE = 20;
+let recentPage = 0;
+
+function renderRecentPager(total) {
+  const pages = Math.max(1, Math.ceil(total / RECENT_PAGE_SIZE));
+  $("#recent-pager").hidden = pages <= 1;
+  const first = recentPage * RECENT_PAGE_SIZE;
+  $("#recent-range").textContent = `${fmt(first + 1)}–${fmt(Math.min(first + RECENT_PAGE_SIZE, total))} of ${fmt(total)}`;
+  $("#recent-newer").disabled = recentPage === 0;
+  $("#recent-older").disabled = recentPage >= pages - 1;
+}
+
+function showRecentPage(page) {
+  recentPage = Math.max(0, page);
+  poll();
+}
+
 async function poll() {
   clearTimeout(pollTimer);
   let delay = 5000;
   try {
-    const state = await api("/api/state");
+    const state = await api(`/api/state?recent_offset=${recentPage * RECENT_PAGE_SIZE}&recent_limit=${RECENT_PAGE_SIZE}`);
+    // Clearing finished jobs can leave us past the last page.
+    const lastPage = Math.max(0, Math.ceil(state.recent_total / RECENT_PAGE_SIZE) - 1);
+    if (recentPage > lastPage) {
+      recentPage = lastPage;
+      return poll();
+    }
     if (state.server_time) serverOffset = new Date(state.server_time).getTime() - Date.now();
+    const vaultBefore = config.vault_name;
     config = state.config;
+    // A bookmarklet submit renders before the first poll: redo its "Open note" links.
+    if (config.vault_name !== vaultBefore && shownResults.length) renderResults();
     renderStats(state.stats);
     renderStatus(state);
     renderCookies(state.config.cookies);
     renderStorage(state.config.storage);
     renderJobs($("#active-jobs"), state.active, "Nothing queued.");
     renderJobs($("#recent-jobs"), state.recent, "No finished jobs yet.");
+    renderRecentPager(state.recent_total);
     const q = state.stats.jobs;
     $("#queue-summary").textContent = q.running || q.queued ? `${q.running} running · ${q.queued} waiting` : "";
     for (const id of expanded.keys()) {
@@ -827,20 +854,149 @@ async function poll() {
 }
 
 /* ---------------------------------------------------------------- submit */
-function showResults(results) {
-  const list = $("#submit-results");
-  list.replaceChildren(...results.map((r) => {
-    const label = r.url || r.file;
-    let badge, text;
-    switch (r.status) {
-      case "queued": badge = "queued"; text = `job #${r.job_id}`; break;
-      case "already_queued": badge = "queued"; text = `already queued (#${r.job_id})`; break;
-      case "already_saved": badge = "skipped"; text = `already saved → ${r.note}`; break;
-      default: badge = "failed"; text = r.error || r.status;
+// What the server answered for each submitted link or file, worded for the
+// person who just pressed Save. `invalid` is a URL the server refused, or a
+// file it won't take; `error` is a request that failed outright.
+const SUBMIT_OUTCOMES = {
+  queued: { cls: "s-queued", label: "Queued", count: "queued" },
+  already_queued: { cls: "s-dup", label: "Already in queue", count: "already in queue" },
+  already_saved: { cls: "s-saved", label: "✓ Already saved", count: "already saved" },
+  invalid: { cls: "s-bad", label: "Not accepted", count: "not accepted" },
+  error: { cls: "s-bad", label: "Failed", count: "failed" },
+};
+const SUBMIT_ROWS_SHOWN = 8;
+
+function submitOutcome(r) {
+  const outcome = SUBMIT_OUTCOMES[r.status] || SUBMIT_OUTCOMES.error;
+  if (r.status === "invalid" && r.url) return { ...outcome, label: "Not a link", count: "not a link" };
+  return outcome;
+}
+
+// "Areas/career/teams/high-performing.md" -> "career › teams › high-performing"
+function notePlace(note) {
+  const parts = (note || "").replace(/\.md$/, "").split("/").filter(Boolean);
+  if (parts[0] === "Areas") parts.shift();
+  return parts.join(" › ");
+}
+
+function savedDetail(r) {
+  const when = r.processed_at ? `Saved ${ago(r.processed_at)}` : "Saved";
+  return r.note ? `${when} in ${notePlace(r.note)}` : when;
+}
+
+// Show a job from the results in the Queue/Recent lists, with its log open.
+function revealJob(id) {
+  const li = document.querySelector(`li.job[data-id="${id}"]`);
+  if (!li) return;
+  li.scrollIntoView({ block: "center", behavior: "smooth" });
+  if (!expanded.has(id)) toggleLog(li, id);
+  li.classList.add("flash-row");
+  setTimeout(() => li.classList.remove("flash-row"), 1600);
+}
+
+async function resaveFromResults(r) {
+  const results = await api("/api/links", { method: "POST", json: { urls: [r.url], force: true } })
+    .then((data) => data.results)
+    .catch((err) => [{ url: r.url, status: "error", error: err.message }]);
+  Object.assign(r, results[0], { resaved: results[0].status === "queued" });
+  renderResults();
+  poll();
+}
+
+function resultActions(r) {
+  const actions = [];
+  if (r.status === "already_saved") {
+    const href = obsidianLink(r.note);
+    actions.push(href
+      ? el("a", { class: "btn ghost small", href, title: "Open the note in Obsidian" }, "Open note")
+      : el("button", { type: "button", class: "btn ghost small", onclick: () => openInLibrary(r.url) }, "Library"));
+    if (r.url) {
+      actions.push(el("button", {
+        type: "button", class: "btn ghost small", title: "Capture, tag and file it again",
+        onclick: (e) => { e.currentTarget.disabled = true; resaveFromResults(r); },
+      }, "Re-save"));
     }
-    return el("li", {}, el("span", { class: `badge ${badge}` }, badge === "skipped" ? "saved" : badge),
-      el("span", { class: "url", title: label }, label), el("span", { class: "muted" }, text));
+  } else if (r.job_id) {
+    actions.push(el("button", { type: "button", class: "linkish small", title: "Show this job",
+      onclick: () => revealJob(r.job_id) }, `Job #${r.job_id}`));
+  }
+  return actions;
+}
+
+function resultDetail(r) {
+  if (r.status === "already_saved") return savedDetail(r);
+  if (r.status === "queued" && r.resaved) return "Re-saving: the saved copy and its entry will be replaced";
+  if (r.status === "invalid" && r.url) return "Only http:// and https:// links can be saved. It was left in the box so you can fix it.";
+  if (r.status === "invalid" || r.status === "error" || !SUBMIT_OUTCOMES[r.status]) return r.error || r.status;
+  return null;
+}
+
+let shownResults = [];
+let showAllResults = false;
+
+function showResults(results) {
+  shownResults = results;
+  showAllResults = false;
+  renderResults();
+  $("#submit-results").scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+function hideResults() {
+  shownResults = [];
+  renderResults();
+}
+
+function renderResults() {
+  const box = $("#submit-results");
+  box.hidden = !shownResults.length;
+  if (!shownResults.length) { box.replaceChildren(); return; }
+  const dismiss = el("button", { type: "button", class: "icon-btn dismiss", title: "Dismiss", "aria-label": "Dismiss",
+    onclick: hideResults }, "×");
+
+  // One link gets one sentence, not a list with a header.
+  if (shownResults.length === 1) {
+    const r = shownResults[0];
+    const outcome = submitOutcome(r);
+    const detail = resultDetail(r);
+    box.replaceChildren(el("div", { class: `submit-banner ${outcome.cls}` },
+      el("div", { class: "banner-text" },
+        el("strong", {}, outcome.label),
+        el("span", { class: "url", title: r.url || r.file }, r.url || r.file),
+        detail && el("span", { class: "detail" }, detail)),
+      el("div", { class: "acts" }, resultActions(r)),
+      dismiss));
+    return;
+  }
+
+  const counts = new Map();
+  for (const r of shownResults) {
+    const outcome = submitOutcome(r);
+    const key = `${outcome.cls}|${outcome.count}`;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  const noun = shownResults.every((r) => r.file) ? "files" : "links";
+  const head = el("div", { class: "outcome-head" },
+    el("strong", {}, `${shownResults.length} ${noun}`),
+    [...counts].map(([key, n]) => {
+      const [cls, label] = key.split("|");
+      return el("span", { class: `badge ${cls}` }, `${n} ${label}`);
+    }),
+    dismiss);
+
+  const visible = showAllResults ? shownResults : shownResults.slice(0, SUBMIT_ROWS_SHOWN);
+  const rows = el("ul", { class: "outcome-rows" }, visible.map((r) => {
+    const outcome = submitOutcome(r);
+    const detail = resultDetail(r);
+    return el("li", {},
+      el("span", { class: `badge ${outcome.cls}` }, outcome.label),
+      el("span", { class: "url", title: r.url || r.file }, r.url || r.file),
+      el("span", { class: "acts" }, resultActions(r)),
+      detail && el("span", { class: "detail", title: detail }, detail));
   }));
+  const more = shownResults.length - visible.length;
+  box.replaceChildren(el("div", { class: "outcome" }, head, rows,
+    more > 0 && el("button", { type: "button", class: "linkish show-all",
+      onclick: () => { showAllResults = true; renderResults(); } }, `Show all ${shownResults.length}`)));
 }
 
 async function submitLinks(event) {
@@ -860,7 +1016,8 @@ async function submitLinks(event) {
   try {
     const { results } = await api("/api/links", { method: "POST", json: body });
     showResults(results);
-    if (results.every((r) => r.status !== "invalid")) $("#urls").value = "";
+    // Clear what was accepted; leave refused lines in the box to fix.
+    $("#urls").value = results.filter((r) => r.status === "invalid").map((r) => r.url).join("\n");
   } catch (err) {
     showResults([{ url: text.split(/\s+/)[0], status: "error", error: err.message }]);
   } finally {
@@ -1037,7 +1194,9 @@ function init() {
     await api(e.currentTarget.dataset.paused ? "/api/resume" : "/api/pause", { method: "POST" });
     poll();
   });
-  $("#clear-btn").addEventListener("click", async () => { await api("/api/jobs", { method: "DELETE" }); poll(); });
+  $("#clear-btn").addEventListener("click", async () => { await api("/api/jobs", { method: "DELETE" }); showRecentPage(0); });
+  $("#recent-newer").addEventListener("click", () => showRecentPage(recentPage - 1));
+  $("#recent-older").addEventListener("click", () => showRecentPage(recentPage + 1));
   $("#lib-q").addEventListener("input", () => { clearTimeout(libTimer); libTimer = setTimeout(syncLibraryUrl, 250); });
   $("#lib-kind").addEventListener("change", syncLibraryUrl);
   $("#lib-more").addEventListener("click", () => loadLibrary(false).catch(console.error));

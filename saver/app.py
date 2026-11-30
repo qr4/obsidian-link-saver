@@ -242,8 +242,10 @@ def create_app(run_lifecycle: bool = True) -> FastAPI:
         return get_db().stats()
 
     @app.get("/api/state", dependencies=auth)
-    def state():
-        """Everything the dashboard shows, in one poll."""
+    def state(recent_offset: int = Query(0, ge=0), recent_limit: int = Query(20, ge=1, le=200)):
+        """Everything the dashboard shows, in one poll. The Recent list is
+        paged: the dashboard sends the page it is on with every poll, so
+        that page keeps updating live."""
         db = get_db()
         from . import transcribe
         active = _with_children(db.list_jobs(ACTIVE_STATUSES, top_level=True, limit=200)
@@ -259,8 +261,10 @@ def create_app(run_lifecycle: bool = True) -> FastAPI:
             "workers": settings.workers,
             "stats": db.stats(),
             "active": active,
-            "recent": [j for j in _with_children(db.list_jobs(FINISHED_STATUSES, top_level=True, limit=40))
-                       if j["id"] not in active_ids],
+            # A finished crawl whose pages are still saving shows as active.
+            "recent": _with_children(db.list_jobs(FINISHED_STATUSES, top_level=True, limit=recent_limit,
+                                                  offset=recent_offset, exclude_ids=active_ids)),
+            "recent_total": db.count_jobs(FINISHED_STATUSES, top_level=True, exclude_ids=active_ids),
             "whisper": transcribe.status(),
             "vault_lock": vault_lock.status(),
             "waypoints": waypoint_keeper.status(),

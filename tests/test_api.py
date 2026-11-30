@@ -177,6 +177,22 @@ def test_crawl_with_running_children_stays_active(client, env):
     crawl = next(j for j in state["active"] if j["id"] == crawl_id)
     assert crawl["status"] == "running" and crawl["progress"] == 0.5 and crawl["progress_label"] == "1/2 pages done"
     assert all(j["id"] != crawl_id for j in state["recent"])
+    assert state["recent_total"] == 0  # the crawl counts as active, not as a recent job
+    client.post("/api/resume")
+
+
+def test_recent_jobs_are_paged(client, env):
+    db = env["db"]
+    client.post("/api/pause")
+    ids = []
+    for i in range(25):
+        ids.append(db.create_job("save", f"https://site.org/{i}"))
+        db.finish_job(ids[-1], "done")
+    first = client.get("/api/state").json()
+    assert first["recent_total"] == 25
+    assert [j["id"] for j in first["recent"]] == ids[::-1][:20]  # newest first, 20 a page
+    second = client.get("/api/state", params={"recent_offset": 20}).json()
+    assert [j["id"] for j in second["recent"]] == ids[::-1][20:]
     client.post("/api/resume")
 
 
