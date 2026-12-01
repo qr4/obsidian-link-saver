@@ -317,11 +317,20 @@ class Vault:
 
     @staticmethod
     def clean_target(link):
+        """The file a link was written to point at. Keeps a # that is part
+        of a filename - which Obsidian itself does NOT: see obsidian_target."""
         t = link.split("|")[0].strip()
         # only strip a #heading anchor, never a # that is part of a filename
         if "#" in t and not re.search(r"#\d", t):
             t = t.split("#")[0].strip()
         return t
+
+    @staticmethod
+    def obsidian_target(link):
+        """What Obsidian actually resolves: everything from the first #
+        (heading) or ^ (block) on is an anchor, even when it's part of a
+        file name - [[Dumps/pdf/Issue #2.pdf]] opens nothing."""
+        return re.split(r"[#^]", link.split("|")[0], maxsplit=1)[0].strip()
 
 
 def norm_url(url):

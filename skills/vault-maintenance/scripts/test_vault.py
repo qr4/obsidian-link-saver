@@ -40,6 +40,13 @@ check("heading anchor stripped", Vault.clean_target("note#Section"), "note")
 check("filename # kept",
       Vault.clean_target("Dumps/single_page/A Novel (The Series, #1).html"),
       "Dumps/single_page/A Novel (The Series, #1).html")
+# ...but Obsidian cuts that link at the #, so it opens nothing. clean_target
+# finding the file made diag report such links as fine for months.
+check("obsidian cuts at #",
+      Vault.obsidian_target("Dumps/single_page/A Novel (The Series, #1).html"),
+      "Dumps/single_page/A Novel (The Series,")
+check("obsidian cuts at ^", Vault.obsidian_target("Dumps/x/Squares x^2.html|shown"), "Dumps/x/Squares x")
+check("obsidian keeps brackets", Vault.obsidian_target("Dumps/x/T [1].mkv|display"), "Dumps/x/T [1].mkv")
 
 # ── URLs containing literal spaces ────────────────────────────────────────
 # Two unrelated pages both truncated to ".../scans/Love" under a

@@ -13,7 +13,7 @@ v = Vault()
 idx = v.link_index()
 
 # ── stale + ambiguous links ────────────────────────────────────────────
-stale, ambig = [], []
+stale, ambig, unfollowable = [], [], []
 for rel, ents in v.raw.items():
     for i, text in enumerate(ents):
         # Shared with vault.Entry rather than a second copy of the pattern -
@@ -26,6 +26,9 @@ for rel, ents in v.raw.items():
             hits = idx.get(t, set())
             if not hits:
                 stale.append((rel, i, t))
+            elif not idx.get(v.obsidian_target(link)):
+                # the file exists, but a # or ^ in its name cuts the link short
+                unfollowable.append((rel, i, t))
             elif len(hits) > 1:
                 inside = {h for h in hits if h.startswith("Areas/")}
                 # Only an Areas-vs-Areas tie actually mis-resolves a note
@@ -35,6 +38,10 @@ for rel, ents in v.raw.items():
 
 print(f"### STALE LINKS: {len(stale)}")
 for rel, i, t in stale:
+    print(f"  {rel} #{i} -> [[{t}]]")
+
+print(f"\n### LINKS OBSIDIAN CAN'T FOLLOW (# or ^ in the file name): {len(unfollowable)}")
+for rel, i, t in unfollowable:
     print(f"  {rel} #{i} -> [[{t}]]")
 
 print(f"\n### AMBIGUOUS (two Areas notes share a name): {len(ambig)}")

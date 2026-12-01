@@ -133,6 +133,14 @@ notes; keep the plugin disabled in Obsidian.
   for weeks. And `is_content` keyed only on a URL, so MOC notes read as empty.
   All three are now covered by `test_vault.py` — run it after touching
   `vault.py`, and add a case for any new silent-wrong-answer bug.
+- **"The file exists" is not "the link works".** `clean_target` keeps a `#`
+  that is part of a file name so it can find the file — but Obsidian cuts
+  every link at its first `#` (heading) or `^` (block), so
+  `[[Dumps/pdf/Issue #2.pdf]]` opens nothing. diag reported such
+  links as fine until it learned `obsidian_target`; they're now their own
+  section. The service strips `#` and `^` from new file names; fix old ones
+  by renaming the file and re-pointing the link *and* the registry's
+  `filename`/`note`/`area_entry`.
 - **Shell loops over `$(find …)` word-split** on the spaces vault
   filenames are full of. Iterate in Python, or use `-print0`/`-exec`.
 - **Don't delete a page the summariser called empty.** It usually means text
