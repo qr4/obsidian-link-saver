@@ -228,10 +228,9 @@ def extract_urls(text):
     """URLs in an entry, tolerating spaces inside them.
 
     The service writes the source URL on its own indented line, and some sites
-    put literal spaces in a path (scanned comics:
-    .../scans/Love Story 30: Chapter Title). A bare \\S+ match stops
-    at the first space, so two unrelated pages both truncated to
-    ".../scans/Love" and were reported as a duplicate URL for weeks.
+    put literal spaces in a path (.../scans/Love Story 30: Chapter Title).
+    A bare \\S+ match stops at the first space, so two unrelated pages both
+    truncated to ".../scans/Love" and were reported as a duplicate URL for weeks.
     Take a whole line when the line *is* a URL; fall back to the loose
     pattern for URLs sitting inside prose."""
     urls = []

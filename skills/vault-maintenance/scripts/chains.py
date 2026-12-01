@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from vault import Vault, VAULT
 
 # Which crawled site to analyse: pass the Dumps/single_page/<host> directory
-# name, e.g. `chains.py www.example.org`.
+# name, e.g. `chains.py blog.example.com`.
 if len(sys.argv) < 2:
     raise SystemExit(f"usage: {Path(__file__).name} <host-dir under Dumps/single_page/>")
 ARCHIVE = str(VAULT / "Dumps" / "single_page" / sys.argv[1])

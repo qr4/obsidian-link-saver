@@ -1,6 +1,6 @@
 ---
 name: vault-maintenance
-description: Audit and restructure the Areas/ tree of this Obsidian vault - find duplicate entries, stale/ambiguous links, misfiled bullets, malformed tags and oversized folders, then migrate notes safely and keep the save service's registry and the Waypoint indexes in sync. Use when asked to reorganise, clean up, deduplicate or re-audit the vault, when a site crawl has just dumped a batch of new notes, or when reconstructing a source site's own structure (a course, a numbered post series) as index notes.
+description: Audit and restructure the Areas/ tree of this Obsidian vault - find duplicate entries, stale/ambiguous links, misfiled notes, tag sprawl (variant spellings, one-off tags), thin and oversized folders, then migrate notes safely and keep the save service's registry and the Waypoint indexes in sync. Use when asked to reorganise, optimise or clean up the structure or tags, deduplicate or re-audit the vault, when a site crawl has just dumped a batch of new notes, or when reconstructing a source site's own structure (a course, a numbered post series) as index notes.
 ---
 
 # Vault maintenance
@@ -46,7 +46,8 @@ the vault root, by path from this skill's directory (`$SKILL` below).
    URLs in `Areas/` before and after; the only difference must be entries you
    deliberately dropped.
 5. **Never re-point a record by substring.** URL prefixes collide
-   (`example.org/intro` is a prefix of `example.org/introduction` and more). Match whole
+   (`example.org/intro` is a prefix of `example.org/introduction` and of every
+   page under it). Match whole
    lines.
 
 ## Workflow
@@ -81,6 +82,42 @@ machine ever writes them. Two writers (the Obsidian Waypoint plugin on two
 machines, or the plugin plus a script) produce sync conflicts on folder
 notes; keep the plugin disabled in Obsidian.
 
+## Reviewing structure and tags
+
+`taxonomy.py` is the read-only companion to `diag.py`: diag finds what is
+*broken*, taxonomy finds what could be *tidier* - tag variants and one-off
+tags, notes that look misfiled, fragmented, thin and oversized folders. It
+proposes; you read the notes and decide; a migration plan carries it out.
+
+What it can and can't tell you:
+
+- **One note per subject is the filing policy, not a defect.** The area
+  prompt (`extract_area` in `saver/llm.py`) gives every specific subject its
+  own leaf and opens a subfolder once a folder passes ~15 leaves, so most
+  notes hold one entry and FRAGMENTED lists many folders. Merging notes
+  fights the service: the next save of that subject mints a fresh leaf.
+  Change the prompt first if the policy should change.
+- **Tag sprawl had a known cause.** The tagger used to see only the 300
+  most-used tags; every rarer tag was invisible to it, so it kept minting new
+  ones until most of the vocabulary sat on a single entry. It now sees them
+  all (`extract_tags`). When consolidating, map only real redundancies -
+  variants, synonyms, over-specific forms of an existing tag, and the
+  long tails of entries that got a dozen tags - onto existing tags; a
+  specific one-off (`zfs`, `ansible`) is fine and will be reused.
+- **MISFILED is a review list.** Tags place a note poorly: it only reports
+  notes that fit their own folder badly *and* another top-level area well,
+  and still most hits are fine where they are. Its value is the few that
+  aren't.
+- **THIN FOLDERS are the cheapest win.** A folder with one or two notes and
+  no subfolders folds into its parent with a plain `move`; check the parent
+  stays under ~15 leaves, or the area prompt will just open a new subfolder.
+
+Run it against the vault the service writes to (on the server, inside the
+saver container, if the local copy may be stale - LiveSync only syncs while
+Obsidian runs): copy `scripts/` to `/tmp/vm/skills/vault-maintenance/scripts`
+(vault.py looks two levels up for client.env) and run with
+`OBSIDIAN_VAULT=/vault SAVE_SERVICE_URL=http://localhost:8765`.
+
 ## Traps that have actually bitten
 
 - **`flush()` rewrites every note, so the lock has to cover the read.** It
@@ -103,9 +140,9 @@ notes; keep the plugin disabled in Obsidian.
   numbering, not a folder. Index notes also link across areas, which folders
   can't — and course items legitimately land in several areas.
 - **Slug regexes lie about series numbering.** Openers are often unnumbered
-  (a series' first post rarely says "part 1") and later
-  parts change prefix (`series-12-…` drops a word). Several misses from one
-  pattern. Use `chains.py <host>` to walk the archive's own back-links
+  (a series' first post rarely says "part 1") and later parts change
+  prefix (`series-12-…` drops a word the first eleven had). One pattern
+  misses all of these. Use `chains.py <host>` to walk the archive's own back-links
   ("previous article"), then hard-code a verified number→slug table.
 - **Substack injects a "you might enjoy" widget** whose links are
   indistinguishable from prose citations in the HTML. Always read the
@@ -126,27 +163,26 @@ notes; keep the plugin disabled in Obsidian.
 - **Parsing bugs here fail silently, not loudly.** Three shipped and each
   returned a confident, plausible, wrong answer: a `[^\]]+` wikilink body
   could never reach the closing `]]` past a bracket in an attachment name
-  (`Talk Title [abc123].mkv`), so dozens of links matched *nothing* and were dropped
-  from every check rather than reported broken — "0 stale links" was partly a
+  (`Talk Title [abc123].mkv`), so dozens of links matched *nothing* and were
+  dropped from every check rather than reported broken — "0 stale links" was partly a
   false negative. `\S+` truncated URLs at their first space, so two unrelated
-  pages with spaces in their URLs both became `.../scans/Love` and were flagged as duplicates
-  for weeks. And `is_content` keyed only on a URL, so MOC notes read as empty.
+  pages whose URLs held literal spaces both became `.../scans/Love` and were
+  flagged as duplicates for weeks. And `is_content` keyed only on a URL, so MOC notes read as empty.
   All three are now covered by `test_vault.py` — run it after touching
   `vault.py`, and add a case for any new silent-wrong-answer bug.
 - **"The file exists" is not "the link works".** `clean_target` keeps a `#`
   that is part of a file name so it can find the file — but Obsidian cuts
   every link at its first `#` (heading) or `^` (block), so
-  `[[Dumps/pdf/Issue #2.pdf]]` opens nothing. diag reported such
-  links as fine until it learned `obsidian_target`; they're now their own
+  `[[Dumps/pdf/Issue #2.pdf]]` opens nothing. diag reported such links as
+  fine until it learned `obsidian_target`; they're now their own
   section. The service strips `#` and `^` from new file names; fix old ones
   by renaming the file and re-pointing the link *and* the registry's
   `filename`/`note`/`area_entry`.
 - **Shell loops over `$(find …)` word-split** on the spaces vault
   filenames are full of. Iterate in Python, or use `-print0`/`-exec`.
 - **Don't delete a page the summariser called empty.** It usually means text
-  extraction failed, not that the page is worthless — one such stub was
-  a classic computer-science paper. Re-file it with a
-  hand-written summary.
+  extraction failed, not that the page is worthless — one such stub was a
+  classic computer-science paper. Re-file it with a hand-written summary.
 
 ## Re-saving through the service
 
@@ -185,9 +221,10 @@ a gist's comment thread.
 | --- | --- |
 | `vault.py` | shared model: parse notes into entries, Obsidian link resolution, `file_lock()`, URL normalisation, service config. Finds the vault from the working directory; override with `OBSIDIAN_VAULT`. |
 | `diag.py` | audit: stale/ambiguous links, name collisions, duplicate URLs and attachments, near-duplicate entries, untagged entries, oversized dirs |
+| `taxonomy.py` | structure review: tag variants and one-off tags, likely-misfiled notes, fragmented/thin/oversized folders with split suggestions (`--misfiled` for that section alone) |
 | `migrate.py` | entry/note-level migration primitives + dry-run `flush()`. `Migration` is a context manager and holds the vault lock across the read-mutate-write cycle |
 | `fix_registry.py` | re-point the save service's registry at post-migration paths |
 | `waypoints.py` | create missing folder notes, regenerate Waypoint indexes (via the save service when configured) |
 | `chains.py` | recover post series from a crawled site's back-link graph |
-| `example_plan.py` | a real restructure plan (splitting oversized folders), as a template |
+| `example_plan.py` | a template plan (splitting oversized folders into subfolders) |
 | `test_vault.py` | regression tests for the parsing primitives — run after editing `vault.py` |
