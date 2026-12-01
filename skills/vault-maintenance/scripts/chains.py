@@ -23,7 +23,8 @@ from vault import Vault, VAULT
 # name, e.g. `chains.py blog.example.com`.
 if len(sys.argv) < 2:
     raise SystemExit(f"usage: {Path(__file__).name} <host-dir under Dumps/single_page/>")
-ARCHIVE = str(VAULT / "Dumps" / "single_page" / sys.argv[1])
+HOST = sys.argv[1]
+ARCHIVE = str(VAULT / "Dumps" / "single_page" / HOST)
 BACKREF = re.compile(
     r"previous (?:article|post)|previously (?:written|discussed)|earlier article"
     r"|part 1\b|first (?:article|post|instal)", re.I)
@@ -62,7 +63,7 @@ v = Vault()
 note_of = {}
 for e in v.entries:
     for u in e.urls:
-        if "blog.example.org/p/" in u:
+        if f"{HOST}/p/" in u:
             note_of.setdefault(u.split("/p/")[-1].split("?")[0].rstrip("/"), e.note)
 
 
