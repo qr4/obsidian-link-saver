@@ -225,6 +225,7 @@ environment* drops them again.
 | `OLLAMA_MODEL` | `qwen3.8:27b` | Model when `LLM_MODEL` is unset |
 | `OLLAMA_THINK` | `false` | Ollama only |
 | `OLLAMA_NUM_CTX` | `32768` | Ollama only. Context window per request, in tokens. Filing a link sends your whole `Areas/` tree (about 15 tokens per note); raise it for a bigger vault, `0` leaves it to Ollama |
+| `OCR_LANG` | `eng` | Tesseract language(s) for PDFs that are scans or whose text can't be decoded, e.g. `eng+deu`. The image ships English only; add a `tesseract-ocr-<lang>` package for others |
 | `BLOB_DIR` | *(empty)* | Offsite store path inside the container (`/blobs`); empty keeps everything in the vault |
 | `PUBLIC_URL` | *(empty)* | How your devices reach the service, e.g. `https://saver.example.com`; required for the store. Written into note links |
 | `OFFLOAD_MIN_AGE` | `600` | Seconds a vault file must be untouched before the offload moves it |

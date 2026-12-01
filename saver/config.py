@@ -118,6 +118,9 @@ class Settings:
     # 0 leaves it to Ollama.
     ollama_num_ctx: int = field(default_factory=lambda: _int("OLLAMA_NUM_CTX", 32768))
 
+    # Tesseract language(s) for PDFs without a readable text layer, e.g. "eng+deu"
+    ocr_lang: str = field(default_factory=lambda: _env("OCR_LANG", "eng"))
+
     # Page capture (SingleFile CLI driving the bundled Chromium)
     singlefile_bin: str = field(default_factory=lambda: _env("SINGLEFILE_BIN", "single-file"))
     chromium_bin: str = field(default_factory=lambda: _env("CHROMIUM_BIN", "/usr/bin/chromium"))

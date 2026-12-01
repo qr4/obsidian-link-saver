@@ -229,6 +229,35 @@ def test_import_pdf_without_text_layer(env, tmp_path):
     assert stored.exists()
 
 
+GLYPH_CODES = "/G27/G5a/G43/G4f/G52/G4e/G47/G2/G26/G51/G45/G57/G4f/G47/G50/G56\n" * 40
+
+
+def test_pdf_text_looks_garbled():
+    assert not fetch.pdf_text_looks_garbled("Design patterns: an Event (11) describes what happens.")
+    assert not fetch.pdf_text_looks_garbled("Ereignisse lösen Buchungen aus, über die das Konto geführt wird.")
+    assert not fetch.pdf_text_looks_garbled("Current . . . . . . . . . . . . 18\nEnergy and Power . . . . . . 19\n" * 5)
+    assert fetch.pdf_text_looks_garbled(GLYPH_CODES)
+    assert fetch.pdf_text_looks_garbled(" !\"#  $ #  $ % &'  ( " * 20)
+    assert fetch.pdf_text_looks_garbled("\n\n  \n")
+
+
+def test_pdf_with_unreadable_text_layer_is_read_with_ocr(env, tmp_path, monkeypatch):
+    from saver import llm
+    prompts = []
+    answer = llm.call_raw
+    monkeypatch.setattr(llm, "call_raw", lambda prompt: prompts.append(prompt) or answer(prompt))
+    monkeypatch.setattr(saver_mod, "extract_pdf_text", lambda data: GLYPH_CODES)
+    monkeypatch.setattr(saver_mod, "ocr_available", lambda: True)
+    monkeypatch.setattr(saver_mod, "ocr_pdf_text", lambda data: "Design Patterns. An Event describes "
+                        "something that happens that is interesting to the business." * 5)
+    upload = tmp_path / "patterns.pdf"
+    upload.write_bytes(make_pdf("Design Patterns"))
+    assert Saver().import_pdf_file(upload) == "dispatched_other"
+    assert (env["vault"] / "Dumps" / "pdf" / "Design Patterns.pdf").exists()
+    assert any("An Event describes something" in p for p in prompts)
+    assert not any("/G23" in p for p in prompts)
+
+
 def test_not_a_pdf(env, tmp_path):
     bogus = tmp_path / "x.pdf"
     bogus.write_text("<html>error</html>")
@@ -342,3 +371,21 @@ def test_captures_drop_cookie_banners(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "singlefile_removed_elements", "none")
     fetch.save_single_file("https://example.com", tmp_path, "p.html")
     assert not {"--removed-elements-selector", "--browser-stylesheet", "--browser-script"} & set(calls[-1])
+
+
+def test_pdf_text_layer_kept_when_ocr_reads_less(env, tmp_path, monkeypatch):
+    """A formula-heavy paper looks garbled too; its own text layer wins."""
+    from saver import llm
+    prompts = []
+    answer = llm.call_raw
+    monkeypatch.setattr(llm, "call_raw", lambda prompt: prompts.append(prompt) or answer(prompt))
+    formulas = "Let w→−1 and use x3n2/2+n/2, (1−xn)(1+wxn) = ∑n wnx(n2+n)/2 " * 20
+    assert fetch.pdf_text_looks_garbled(formulas)
+    ocr_calls = []
+    monkeypatch.setattr(saver_mod, "extract_pdf_text", lambda data: formulas)
+    monkeypatch.setattr(saver_mod, "ocr_available", lambda: True)
+    monkeypatch.setattr(saver_mod, "ocr_pdf_text", lambda data: ocr_calls.append(1) or "Let w and use " * 3)
+    upload = tmp_path / "partitions.pdf"
+    upload.write_bytes(make_pdf("Partitions"))
+    assert Saver().import_pdf_file(upload) == "dispatched_other"
+    assert ocr_calls and any("x3n2/2+n/2" in p for p in prompts)

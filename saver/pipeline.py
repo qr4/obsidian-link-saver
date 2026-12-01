@@ -19,6 +19,7 @@ from .config import settings
 from .db import get_db
 from .errors import ContentFreeError, SaveError
 from .fetch import (
+    PDF_OCR_MAX_PAGES,
     PDF_TEXT_MIN_CHARS,
     detect_bot_wall,
     extract_pdf_metadata_title,
@@ -28,8 +29,12 @@ from .fetch import (
     fetch_pdf,
     find_identical_pdf,
     looks_like_pdf,
+    ocr_available,
+    ocr_pdf_text,
     pdf_import_source_url,
     pdf_metadata_digest,
+    pdf_text_looks_garbled,
+    pdf_word_count,
     pdf_page_count,
     save_single_file,
 )
@@ -346,6 +351,23 @@ class Saver:
     # ------------------------------------------------------------------
     # PDF
     # ------------------------------------------------------------------
+    @staticmethod
+    def _ocr_pdf(data, had_text: bool) -> str:
+        why = ("its text layer is mostly not words (fonts without a character map?)" if had_text
+               else "it has no text layer")
+        if not ocr_available():
+            log(f"NOTE: {why}, and OCR isn't available (needs pdftoppm and tesseract)")
+            return ""
+        stage("Reading the PDF with OCR")
+        log(f"NOTE: {why} - reading the first {PDF_OCR_MAX_PAGES} pages with OCR")
+        try:
+            return ocr_pdf_text(data)
+        except JobCancelled:
+            raise
+        except Exception as e:  # noqa: BLE001
+            log(f"WARNING: OCR failed ({e})")
+            return ""
+
     def save_pdf(self, url, existing_area_note=None, existing_area_entry=None, allow_thin=False,
                  data=None, existing_filename=None):
         """`data` short-circuits the download for a PDF already on disk
@@ -364,13 +386,23 @@ class Saver:
         except Exception as e:  # noqa: BLE001
             log(f"WARNING: could not extract PDF text ({e})")
             text = ""
+        if pdf_text_looks_garbled(text):
+            # A scan, or fonts embedded without a character map (the text
+            # layer extracts as glyph codes): read the pages instead, and
+            # keep whichever reading has more words - a formula-heavy paper
+            # looks garbled too, and its text layer beats OCR.
+            ocr_text = self._ocr_pdf(data, had_text=bool(text.strip()))
+            if pdf_word_count(ocr_text) > pdf_word_count(text):
+                text = ocr_text
+            elif ocr_text:
+                log("NOTE: OCR read no more words than the text layer - keeping the text layer")
         if len(text.strip()) < PDF_TEXT_MIN_CHARS:
-            # No text layer (a scan, an image export). Tagging from the
+            # Nothing readable even so (or no OCR tools). Tagging from the
             # near-empty string would be the model confabulating, so use the
             # file's own metadata - framed, so the model describes the
             # document rather than the metadata it was shown.
             digest = pdf_metadata_digest(data)
-            log(f"NOTE: no usable text layer in this PDF - tagging from "
+            log(f"NOTE: no readable text in this PDF - tagging from "
                 f"{'its metadata' if digest else 'the URL'} instead")
             text = (f"This document is a {pdf_page_count(data)}-page PDF with no extractable text "
                     f"(a scan or image export), so only its own embedded description is available. "

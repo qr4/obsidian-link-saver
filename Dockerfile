@@ -25,10 +25,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     NVIDIA_DRIVER_CAPABILITIES=compute,utility
 
 # chromium: page capture; ffmpeg: audio decoding + subtitle muxing;
-# git: repo clones; tzdata: honour TZ for timestamps; tini: signal handling
+# git: repo clones; tzdata: honour TZ for timestamps; tini: signal handling;
+# poppler-utils + tesseract: OCR for PDFs without a readable text layer
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
         chromium ffmpeg git ca-certificates tzdata tini fonts-liberation \
+        poppler-utils tesseract-ocr tesseract-ocr-eng \
  && rm -rf /var/lib/apt/lists/*
 
 # Node 24 also serves as yt-dlp's JavaScript runtime for YouTube's challenges.

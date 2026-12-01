@@ -2,7 +2,9 @@
 import hashlib
 import json
 import re
+import shutil
 import subprocess
+import tempfile
 from io import BytesIO
 from pathlib import Path
 
@@ -58,10 +60,62 @@ PDF_TEXT_MAX_PAGES = 20  # plenty for tagging/summarizing without stalling on hu
 PDF_TEXT_MIN_CHARS = 40  # below this there is nothing for the model to read
 
 
+PDF_TEXT_MIN_WORD_SHARE = 0.5  # below this the text layer is suspect and OCR gets a go
+PDF_OCR_MAX_PAGES = 8  # ~20,000 characters, what tagging reads anyway; ~1-2 s a page
+PDF_OCR_TIMEOUT = 300
+_WORD_PUNCTUATION = ".,;:!?()[]{}\"'«»“”‘’-–—"
+
+
 def extract_pdf_text(data: bytes) -> str:
     reader = PdfReader(BytesIO(data))
     pages = reader.pages[:PDF_TEXT_MAX_PAGES]
     return "\n".join(page.extract_text() or "" for page in pages)
+
+
+def pdf_word_count(text: str) -> int:
+    """Tokens that are words (letters of any script, once punctuation is
+    stripped) - how much a model could actually read."""
+    return sum(1 for t in text.split() if t.strip(_WORD_PUNCTUATION).isalpha())
+
+
+def pdf_text_looks_garbled(text: str) -> bool:
+    """Whether a PDF's text layer may not be readable. Fonts embedded
+    without a character map extract as glyph names ("/G43/G45/G51...") or
+    control characters: plenty of characters, few words, and the model
+    rightly calls that content-free. Only tokens with a letter in them
+    count, so dot leaders in a table of contents and page numbers don't
+    make a PDF look garbled; formula-heavy papers still can, which is why
+    callers compare against OCR rather than trust this alone."""
+    if len(text.strip()) < PDF_TEXT_MIN_CHARS:
+        return True
+    lettered = sum(1 for t in text.split() if any(c.isalpha() for c in t))
+    return not lettered or pdf_word_count(text) / lettered < PDF_TEXT_MIN_WORD_SHARE
+
+
+def ocr_available() -> bool:
+    return bool(shutil.which("pdftoppm") and shutil.which("tesseract"))
+
+
+def ocr_pdf_text(data: bytes, max_pages: int = PDF_OCR_MAX_PAGES) -> str:
+    """Read the first pages with OCR (pdftoppm renders, tesseract reads).
+    For scans and for PDFs whose text layer can't be decoded. Returns ""
+    when the tools aren't installed."""
+    if not ocr_available():
+        return ""
+    with tempfile.TemporaryDirectory(prefix="pdf-ocr-") as tmp:
+        src = Path(tmp) / "in.pdf"
+        src.write_bytes(data)
+        _ocr_step(["pdftoppm", "-r", "200", "-gray", "-png", "-l", str(max_pages), str(src),
+                   str(Path(tmp) / "page")])
+        return "\n".join(_ocr_step(["tesseract", str(image), "-", "-l", settings.ocr_lang])
+                         for image in sorted(Path(tmp).glob("page-*.png")))
+
+
+def _ocr_step(cmd) -> str:
+    result = proc.run(cmd, timeout=PDF_OCR_TIMEOUT)
+    if result.returncode != 0:
+        raise RuntimeError(f"{cmd[0]} failed: {(result.stderr or '').strip()[-300:]}")
+    return result.stdout
 
 
 def extract_pdf_metadata_title(data: bytes) -> str:
