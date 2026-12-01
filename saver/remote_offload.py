@@ -2,7 +2,8 @@
 do the heavy lifting on the server.
 
 Writing a git checkout through an SMB mount means one network round trip
-per file - about 40 files/s, i.e. hours for the hundreds of thousands of files in Dumps/git.
+per file - about 40 files/s, i.e. hours for the hundreds of thousands of
+files a few hundred cloned repositories hold.
 Over SSH instead:
 
   - git clones run on the server itself (its disk, its internet link),

@@ -47,7 +47,7 @@ lists the models a server offers and sends a test prompt before you save.
 | `LLM_TEMPERATURE` | `0.2` | Low, so the same page gets much the same tags and filing again. `none` sends no temperature, for hosted reasoning models that only accept their default |
 | `LLM_TIMEOUT` | `180` | Seconds per request. The first request after a while can be slow: Ollama loads the model first |
 | `OLLAMA_THINK` | `false` | Ollama only. Skips a reasoning model's thinking pass: the answers are short, structured JSON |
-| `OLLAMA_NUM_CTX` | `32768` | Ollama only. The context window. The area prompt alone is about 15 tokens per note (see [Limits](#limits-and-tuning)). Other servers set the context window on their side: make sure it's at least this big |
+| `OLLAMA_NUM_CTX` | `32768` | Ollama only. The context window. The area prompt alone grows by about 15 tokens per note (see [Limits](#limits-and-tuning)). Other servers set the context window on their side: make sure it's at least this big |
 
 `OLLAMA_MODEL`, `OLLAMA_TEMPERATURE` and `OLLAMA_TIMEOUT` are the older
 names, still read when the `LLM_` ones are unset. When a request fails, the
@@ -208,8 +208,7 @@ refreshed right after ([`write_entry`](../saver/pipeline.py#L122-L126)).
 ## Limits and tuning
 
 - **Prompt size.** The area prompt carries the whole `Areas/` tree, about
-  40 characters (15 tokens) per note, and it grows with the
-  vault. Raise `OLLAMA_NUM_CTX` (or the context window of your server) for
+  40 characters (15 tokens) per note, so it grows with the vault. Raise `OLLAMA_NUM_CTX` (or the context window of your server) for
   a much larger vault, within what your graphics card's memory allows.
 - **Long pages.** Tags and summary read at most the first 20,000
   characters (about 3,500 words), trimmed in

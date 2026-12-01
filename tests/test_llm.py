@@ -102,3 +102,12 @@ def test_list_models(monkeypatch):
     monkeypatch.setattr(llm.requests, "get", get)
     assert llm.list_models(cfg(llm_provider="ollama")) == ["a:1b", "b:7b"]
     assert llm.list_models(cfg(llm_provider="openai")) == ["gpt-x"]
+
+
+def test_tagger_sees_every_existing_tag(monkeypatch):
+    tags = [f"tag-{i}" for i in range(1200)]
+    monkeypatch.setattr(llm, "collect_existing_tags", lambda: tags)
+    prompts = []
+    monkeypatch.setattr(llm, "call_raw", lambda prompt: prompts.append(prompt) or '{"tags": []}')
+    llm.extract_tags("some text")
+    assert "tag-1199" in prompts[0]

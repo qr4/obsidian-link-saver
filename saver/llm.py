@@ -170,7 +170,10 @@ def call(prompt: str, key: str, default):
 
 
 def extract_tags(text):
-    existing_tags = ", ".join(collect_existing_tags()[:300])
+    # All of them: a tag missing from this list is one the model can't
+    # reuse, so it mints a new one: a cut to the most-used tags left most of
+    # the vocabulary on a single entry each. ~1,000 tags is about 5k tokens.
+    existing_tags = ", ".join(collect_existing_tags())
     prompt = f"""You are a tagging assistant for a personal knowledge base (Obsidian). Read the TEXT_CONTENT below and produce tags that will be used to browse and filter saved pages later.
 
 Rules:
@@ -203,8 +206,8 @@ def extract_summary(text, require_content: bool = True):
     admittedly content-free into Areas/.
 
     The listing rules draw a line a blunter "any page that is a list of
-    links" wording got wrong: it dropped a book series' volume list as a mere
-    index. A tag archive is furniture because each post it links is worth
+    links" wording got wrong: it dropped a book series' volume list as a
+    mere index. A tag archive is furniture because each post it links is worth
     saving on its own; a series/bibliography/DLC listing is the artifact
     itself.
 

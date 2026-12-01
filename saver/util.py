@@ -64,8 +64,8 @@ def tree_to_string(start_path, prefix: str = "") -> str:
 def sanitize_filename(name: str) -> str:
     """A title made safe as a file name - and as an Obsidian link target:
     in a [[wikilink]] everything from a # (heading) or ^ (block) on is an
-    anchor, so "Issue #2.pdf" linked as [[Dumps/pdf/Issue #2.pdf]]
-    points at a file called "Issue " that doesn't exist."""
+    anchor, so "Issue #2.pdf" linked as [[Dumps/pdf/Issue #2.pdf]] points
+    at a file called "Issue " that doesn't exist."""
     name = re.sub(r'[<>:"/\\|?*#^\x00-\x1f]', "", name)
     return re.sub(r"\s{2,}", " ", name).strip() or "untitled"
 
@@ -81,10 +81,10 @@ def safe_segment(name: str) -> str:
 
 def derive_url_slug_title(url: str) -> str:
     """Last-resort per-page title fallback, derived from the URL's own last
-    path segment. Exists for sites whose <title>
-    tag is one static site-wide banner with no <h1>: four different pages
-    collided on the identical filename "<Site Name> (<timestamp>)
-    .html" before this existed. Used only when the chosen title still
+    path segment. Exists for sites whose <title> tag is one static
+    site-wide banner with no <h1>: different pages of such a site collided
+    on the identical filename "<Site Name> (<timestamp>).html" before this
+    existed. Used only when the chosen title still
     equals the DOM title, so a site with a genuinely fitting single-page
     <title> is unaffected."""
     segments = [s for s in urlparse(url).path.split("/") if s]
