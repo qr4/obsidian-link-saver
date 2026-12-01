@@ -78,6 +78,13 @@ def test_pause_and_cancel(client):
     assert client.get(f"/api/jobs/{job_id}").json()["status"] == "queued"
     assert client.post(f"/api/jobs/{job_id}/cancel").status_code == 200
     assert client.get(f"/api/jobs/{job_id}").json()["status"] == "cancelled"
+    # Retrying twice while paused queues one run, and Recent points at it.
+    rerun = client.post(f"/api/jobs/{job_id}/retry").json()["job_id"]
+    assert client.post(f"/api/jobs/{job_id}/retry").json()["job_id"] == rerun
+    state = client.get("/api/state").json()
+    assert [j["id"] for j in state["active"]] == [rerun]
+    assert next(j for j in state["recent"] if j["id"] == job_id)["rerun_id"] == rerun
+    client.post(f"/api/jobs/{rerun}/cancel")
     client.post("/api/resume")
     assert client.get("/api/state").json()["paused"] is False
 

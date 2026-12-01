@@ -154,6 +154,15 @@ class JobManager:
         self.wake()
         return job_id
 
+    def enqueue_unless_active(self, type_, url, options=None) -> dict:
+        """Queue a job, or point at the one already queued/running for
+        this link. Returns the status the API reports."""
+        job_id, created = get_db().create_job_unless_active(type_, url, options or {})
+        if not created:
+            return {"status": "already_queued", "job_id": job_id}
+        self.wake()
+        return {"status": "queued", "job_id": job_id}
+
     def submit_url(self, url: str, force=False, allow_thin=False, crawl_options=None) -> dict:
         """Queue one URL. Returns what happened, for the API response."""
         url = (url or "").strip()
@@ -181,8 +190,7 @@ class JobManager:
                 "pdf_only": bool(crawl_options.get("pdf_only", False)),
                 "extra_hosts": crawl.normalize_hosts(crawl_options.get("extra_hosts")),
             })
-        job_id = self.enqueue(type_, url, options)
-        return {"url": url, "status": "queued", "job_id": job_id}
+        return {"url": url, **self.enqueue_unless_active(type_, url, options)}
 
     def submit_file(self, path: Path, source_url=None, force=False, display_name=None) -> dict:
         name = display_name or path.name

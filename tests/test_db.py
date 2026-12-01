@@ -114,6 +114,7 @@ def test_job_queue_and_recovery(tmp_path):
     retry = db.retry_job(second, {"allow_thin": True})
     assert db.get_job(retry)["status"] == "queued"
     assert db.get_job(retry)["options"] == {"allow_thin": True}
+    assert db.retry_job(second) == retry  # already queued again: no second copy
     db.append_log(first, "hello")
     assert [line["line"] for line in db.get_logs(first)] == ["hello"]
     assert db.delete_finished_jobs() == 2
@@ -162,3 +163,14 @@ def test_forced_claim_waits_for_a_save_in_progress(tmp_path):
     assert db.claim_entry("url:a", "https://a", force=True)[0] == "claimed"
     state, row = db.claim_entry("url:a", "https://a", force=True)
     assert state == "in_progress" and row["area_entry"] == "- old\n"
+
+
+def test_create_job_unless_active_is_atomic(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    db = Database(tmp_path / "t.db")
+    with ThreadPoolExecutor(8) as pool:
+        results = list(pool.map(lambda _: db.create_job_unless_active("save", "https://a"), range(20)))
+    assert len({job_id for job_id, _ in results}) == 1
+    assert sum(created for _, created in results) == 1
+    db.finish_job(results[0][0], "failed", error="boom")
+    assert db.create_job_unless_active("save", "https://a")[1] is True

@@ -660,6 +660,7 @@ function renderJobs(list, jobs, emptyText) {
 
 function jobActionFor(job, active) {
   if (active) return ["cancel", "Cancel", "Stop this job"];
+  if (job.rerun_id) return [`reveal:${job.rerun_id}`, "Queued again", `Running again as job #${job.rerun_id}: show it`];
   if (job.status === "failed" || job.status === "cancelled") return ["retry", "Retry", "Run it again"];
   if (job.type === "import_file") return [null];  // the uploaded file was consumed
   if (job.type === "crawl") return ["retry", "Run again", "Crawl again for new pages"];
@@ -687,8 +688,11 @@ function buildJob(job) {
     el("pre", { class: "log", hidden: true }));
   li.querySelector(".action").addEventListener("click", (event) => {
     event.stopPropagation();
-    const action = event.currentTarget.dataset.action;
-    jobAction(li.dataset.id, action);
+    const button = event.currentTarget;
+    const action = button.dataset.action;
+    if (action.startsWith("reveal:")) return revealJob(Number(action.slice(7)));
+    button.disabled = true;
+    jobAction(li.dataset.id, action).finally(() => { button.disabled = false; });
   });
   li.querySelector(".library-link").addEventListener("click", (event) => {
     event.stopPropagation();

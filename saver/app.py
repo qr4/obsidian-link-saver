@@ -252,6 +252,15 @@ def create_app(run_lifecycle: bool = True) -> FastAPI:
                                 + db.parents_with_active_children())
         active.sort(key=lambda j: j["id"], reverse=True)
         active_ids = {j["id"] for j in active}
+        recent = _with_children(db.list_jobs(FINISHED_STATUSES, top_level=True, limit=recent_limit,
+                                             offset=recent_offset, exclude_ids=active_ids))
+        # A finished job whose link has been queued again points at that
+        # run, so the dashboard can show the retry instead of offering it again.
+        reruns = {(j["type"], j["url"]): j["id"] for j in active if j["status"] in ACTIVE_STATUSES}
+        for job in recent:
+            rerun = reruns.get((job["type"], job["url"]))
+            if rerun and rerun > job["id"]:
+                job["rerun_id"] = rerun
         return {
             "version": __version__,
             # Timestamps are naive server-local time; the UI measures "ago"
@@ -262,8 +271,7 @@ def create_app(run_lifecycle: bool = True) -> FastAPI:
             "stats": db.stats(),
             "active": active,
             # A finished crawl whose pages are still saving shows as active.
-            "recent": _with_children(db.list_jobs(FINISHED_STATUSES, top_level=True, limit=recent_limit,
-                                                  offset=recent_offset, exclude_ids=active_ids)),
+            "recent": recent,
             "recent_total": db.count_jobs(FINISHED_STATUSES, top_level=True, exclude_ids=active_ids),
             "whisper": transcribe.status(),
             "vault_lock": vault_lock.status(),
@@ -337,10 +345,7 @@ def create_app(run_lifecycle: bool = True) -> FastAPI:
     def _maintenance_job(type_, label, options):
         if not blobs.enabled():
             raise HTTPException(status_code=409, detail="blob store not configured (BLOB_DIR + PUBLIC_URL)")
-        active = get_db().find_active_job(type_, label)
-        if active:
-            return {"status": "already_queued", "job_id": active["id"]}
-        return {"status": "queued", "job_id": manager.enqueue(type_, label, options)}
+        return manager.enqueue_unless_active(type_, label, options)
 
     @app.post("/api/storage/recount", dependencies=auth)
     def recount_storage():

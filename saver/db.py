@@ -375,13 +375,26 @@ class Database:
     # jobs
     # ------------------------------------------------------------------
     def create_job(self, type_, url=None, options=None, parent_id=None) -> int:
+        return self.create_job_unless_active(type_, url, options, parent_id, check=False)[0]
+
+    def create_job_unless_active(self, type_, url=None, options=None, parent_id=None, check=True):
+        """Queue a job unless the same link already has one queued or
+        running. The check and the insert share one transaction, so two
+        requests racing on one link (a double click) can't both queue it.
+        Returns (job id, created)."""
         now = now_iso()
         with self.tx() as c:
+            if check and url:
+                row = c.execute(
+                    "SELECT id FROM jobs WHERE type = ? AND url = ? AND status IN ('queued', 'running') "
+                    "ORDER BY id LIMIT 1", (type_, url)).fetchone()
+                if row:
+                    return row["id"], False
             cur = c.execute(
                 "INSERT INTO jobs (type, url, options, status, parent_id, created_at, updated_at) "
                 "VALUES (?, ?, ?, 'queued', ?, ?, ?)",
                 (type_, url, json.dumps(options or {}), parent_id, now, now))
-            return cur.lastrowid
+            return cur.lastrowid, True
 
     def claim_next_job(self):
         with self.tx() as c:
@@ -519,12 +532,14 @@ class Database:
 
     def retry_job(self, job_id, overrides=None):
         """Re-run a finished job, optionally with changed options (force to
-        re-save, allow_thin to keep a page judged content-free)."""
+        re-save, allow_thin to keep a page judged content-free). When the
+        same link is already queued or running, that job is returned
+        instead of queueing another copy."""
         job = self.get_job(job_id)
         if not job or job["status"] not in FINISHED_STATUSES:
             return None
         options = {**job["options"], **(overrides or {})}
-        return self.create_job(job["type"], job["url"], options, job["parent_id"])
+        return self.create_job_unless_active(job["type"], job["url"], options, job["parent_id"])[0]
 
     def recover_jobs_after_restart(self) -> dict:
         """Jobs left 'running' by a crash or container restart go back in
