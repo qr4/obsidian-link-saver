@@ -22,3 +22,12 @@ def test_write_text_atomic_keeps_the_old_file_when_writing_fails(tmp_path):
         write_text_atomic(note, None)  # fails mid-write
     assert note.read_text(encoding="utf-8") == "old\n"
     assert [p.name for p in tmp_path.iterdir()] == ["note.md"]
+
+
+def test_sanitize_filename_keeps_obsidian_links_working():
+    from saver.util import sanitize_filename
+    assert sanitize_filename("Issue #2") == "Issue 2"
+    assert sanitize_filename("Squares: x^2 (part 1)") == "Squares x2 (part 1)"
+    assert sanitize_filename("A Novel (The Series, #1)") == "A Novel (The Series, 1)"
+    assert sanitize_filename("a: b / c | d") == "a b c d"
+    assert sanitize_filename("#^") == "untitled"

@@ -94,6 +94,11 @@ def fetch_youtube_channel_metadata(url: str):
     }
 
 
+# File names come from the title, so drop what Obsidian reads as link
+# syntax first (see util.sanitize_filename): a transcript named
+# "Part #2 [id].srt" can't be linked as [[...|Transcript]].
+YTDLP_OUTPUT = ["--replace-in-metadata", "title", r"[#^]", "", "-o", "%(title)s [%(id)s].%(ext)s"]
+
 PARTIAL_SUFFIXES = (".part", ".ytdl", ".temp", ".tmp")
 
 
@@ -209,7 +214,7 @@ def download_youtube_video(url: str, target_dir: Path, subtitle_langs=()) -> Pat
         # them after --embed-subs (with --write-auto-subs alone it does).
         "--write-subs", "--write-auto-subs", "--sub-langs", youtube_sub_langs(subtitle_langs),
         "--sub-format", "srt", "--embed-subs",
-        "-o", "%(title)s [%(id)s].%(ext)s",
+        *YTDLP_OUTPUT,
         url,
     ], target_dir)
     video_file = _new_media_file(target_dir, before, extract_youtube_id(url))
@@ -229,7 +234,7 @@ def download_ccc_talk(url: str, target_dir: Path) -> Path:
         "-f", "bestvideo+bestaudio/best",
         "--merge-output-format", "mkv",
         "--write-subs", "--sub-langs", "all", "--sub-format", "srt", "--embed-subs",
-        "-o", "%(title)s [%(id)s].%(ext)s",
+        *YTDLP_OUTPUT,
         url,
     ], target_dir, use_cookies=False, what="talk")
     video_file = _new_media_file(target_dir, before)
@@ -245,7 +250,7 @@ def download_youtube_channel_video(video_id: str, target_dir: Path) -> Path:
         "-f", "bestvideo+bestaudio/best",
         "--merge-output-format", "mkv",
         "--no-write-auto-subs", "--no-write-subs",
-        "-o", "%(title)s [%(id)s].%(ext)s",
+        *YTDLP_OUTPUT,
         f"https://www.youtube.com/watch?v={video_id}",
     ], target_dir)
     return _new_media_file(target_dir, before, video_id)

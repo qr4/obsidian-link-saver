@@ -763,18 +763,32 @@ function externalLink(url, attrs = {}) {
   return el("a", { href: url, target: "_blank", rel: "noopener noreferrer", ...attrs }, url);
 }
 
-// Text with its http(s) URLs as links. Trailing punctuation stays text,
-// and so does a closing parenthesis the URL didn't open ("(see https://x)").
+// Text with its http(s) URLs as links, and the vault paths a job reports
+// ("Saved -> Dumps/pdf/x.pdf (tagged under Areas/y.md)") as Obsidian links.
+// Trailing punctuation stays text, and so does a closing parenthesis the
+// URL didn't open ("(see https://x)"). Only paths to a file are linked:
+// Obsidian can't open a folder such as a git clone's.
+const LINK_RE = /https?:\/\/[^\s<>"'`]+|(?<=(?:-> |tagged under ))(?:Areas|Dumps)\/(?:(?! \((?:tagged under|on \d))[^\n])+?\.[A-Za-z0-9]{1,5}(?= \((?:tagged under|on \d)|\)?$|:\s)/gm;
+
 function linkify(text) {
   const parts = [];
   let last = 0;
-  for (const match of text.matchAll(/https?:\/\/[^\s<>"'`]+/g)) {
-    let url = match[0].replace(/[.,;:!?'"]+$/, "");
-    while (url.endsWith(")") && (url.match(/\(/g) || []).length < (url.match(/\)/g) || []).length) {
-      url = url.slice(0, -1);
+  for (const match of text.matchAll(LINK_RE)) {
+    let link = match[0];
+    let node;
+    if (/^https?:/.test(link)) {
+      link = link.replace(/[.,;:!?'"]+$/, "");
+      while (link.endsWith(")") && (link.match(/\(/g) || []).length < (link.match(/\)/g) || []).length) {
+        link = link.slice(0, -1);
+      }
+      node = externalLink(link);
+    } else {
+      const href = obsidianLink(link);
+      if (!href) continue;
+      node = el("a", { href, title: "Open in Obsidian" }, link);
     }
-    parts.push(text.slice(last, match.index), externalLink(url));
-    last = match.index + url.length;
+    parts.push(text.slice(last, match.index), node);
+    last = match.index + link.length;
   }
   parts.push(text.slice(last));
   return parts;

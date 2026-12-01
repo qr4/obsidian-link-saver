@@ -62,8 +62,12 @@ def tree_to_string(start_path, prefix: str = "") -> str:
 
 
 def sanitize_filename(name: str) -> str:
-    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", name).strip()
-    return name or "untitled"
+    """A title made safe as a file name - and as an Obsidian link target:
+    in a [[wikilink]] everything from a # (heading) or ^ (block) on is an
+    anchor, so "Issue #2.pdf" linked as [[Dumps/pdf/Issue #2.pdf]]
+    points at a file called "Issue " that doesn't exist."""
+    name = re.sub(r'[<>:"/\\|?*#^\x00-\x1f]', "", name)
+    return re.sub(r"\s{2,}", " ", name).strip() or "untitled"
 
 
 def safe_segment(name: str) -> str:
