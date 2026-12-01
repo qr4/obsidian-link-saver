@@ -269,6 +269,8 @@ textarea:focus, input:focus, select:focus { outline: 2px solid var(--accent); ou
 .log .stage { color: var(--accent-strong); font-weight: 600; }
 .log .warn { color: var(--warn); }
 .log .err { color: var(--bad); }
+.log a, .children a.job-url { color: inherit; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 2px; }
+.log a:hover, .children a.job-url:hover { color: var(--accent-strong); text-decoration-color: currentColor; }
 .children { list-style: none; margin: 8px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--border); }
 .children li { display: flex; gap: 8px; align-items: center; font-size: 12px; padding: 2px 0; min-width: 0; }
 

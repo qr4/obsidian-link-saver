@@ -759,11 +759,32 @@ async function toggleLog(li, id) {
   await refreshLog(li, id);
 }
 
+function externalLink(url, attrs = {}) {
+  return el("a", { href: url, target: "_blank", rel: "noopener noreferrer", ...attrs }, url);
+}
+
+// Text with its http(s) URLs as links. Trailing punctuation stays text,
+// and so does a closing parenthesis the URL didn't open ("(see https://x)").
+function linkify(text) {
+  const parts = [];
+  let last = 0;
+  for (const match of text.matchAll(/https?:\/\/[^\s<>"'`]+/g)) {
+    let url = match[0].replace(/[.,;:!?'"]+$/, "");
+    while (url.endsWith(")") && (url.match(/\(/g) || []).length < (url.match(/\)/g) || []).length) {
+      url = url.slice(0, -1);
+    }
+    parts.push(text.slice(last, match.index), externalLink(url));
+    last = match.index + url.length;
+  }
+  parts.push(text.slice(last));
+  return parts;
+}
+
 function logLine(text) {
   const cls = text.startsWith("»") ? "stage"
     : /^(WARNING|NOTE)/.test(text) ? "warn"
     : /^(FAILED|ERROR|Traceback|\s+File )/.test(text) ? "err" : null;
-  return el("span", { class: cls }, text + "\n");
+  return el("span", { class: cls }, linkify(text), "\n");
 }
 
 async function refreshLog(li, id) {
@@ -780,7 +801,8 @@ async function refreshLog(li, id) {
     children.hidden = false;
     children.replaceChildren(...job.child_jobs.slice(0, 200).map((c) => el("li", {},
       el("span", { class: `badge ${c.status}` }, c.status),
-      el("span", { class: "job-url", title: c.url }, c.url),
+      /^https?:\/\//.test(c.url || "") ? externalLink(c.url, { class: "job-url", title: c.url })
+        : el("span", { class: "job-url", title: c.url }, c.url),
       el("span", { class: "muted" }, c.status === "running" ? (c.stage || "") : (c.error || "")))));
   }
 }
